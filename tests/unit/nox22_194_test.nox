@@ -1,0 +1,73 @@
+# tests/unit/nox22_194_test.nox — Tests for Rune v2.2.0 integrating Nox v2.2.39 -> v2.2.194 improvements.
+
+import nox.test
+import nox.strings
+import nox.os
+import rune
+from rune import Style, ConsoleOptions, Console, strip_ansi, Syntax, Command, CliApp, KeyDecoder, KeyEvent
+
+def run_nox22_194_tests() -> None:
+    # 1. Real stderr buffer isolation & ANSI stripping on Console
+    opts_plain := ConsoleOptions(False, True, 80, 24, False, True, False)
+    con := Console(opts_plain)
+    con.print("out-line")
+    con.write_err("err-part:")
+    con.print_err("first")
+    con.print_err_styled("styled-err", Style("red", "", True))
+
+    nox.test.assert_eq_str(con.get_captured(), "out-line\n", "stdout capture isolates stdout only")
+    expected_err := "err-part:first\nstyled-err\n"
+    nox.test.assert_eq_str(con.get_captured_err(), expected_err, "stderr capture records write_err/print_err and strips ANSI when supports_color is False")
+
+    con.clear_captured_err()
+    nox.test.assert_eq_str(con.get_captured_err(), "", "clear_captured_err resets err_buffer")
+    nox.test.assert_eq_str(con.get_captured(), "out-line\n", "clear_captured_err keeps stdout buffer")
+
+    con.print_err("err-again")
+    con.clear_captured()
+    nox.test.assert_eq_str(con.get_captured(), "", "clear_captured clears stdout buffer")
+    nox.test.assert_eq_str(con.get_captured_err(), "", "clear_captured clears stderr buffer too")
+
+    # 2. CliApp.run routes errors to stderr and help to stdout
+    cmd := Command("tool", "Sample tool")
+    con_cli := Console(opts_plain)
+    app := CliApp(cmd, "2.2.0", con_cli)
+
+    code_err := app.run(["--bad-flag"])
+    nox.test.assert_eq_int(code_err, 2, "CliApp.run returns usage exit code 2")
+    nox.test.assert_true(nox.strings.contains(app.console.get_captured_err(), "Error:"), "CliApp.run error goes to stderr")
+    nox.test.assert_eq_str(app.console.get_captured(), "", "CliApp.run error does not pollute stdout")
+
+    app.console.clear_captured()
+    code_help := app.run(["--help"])
+    nox.test.assert_eq_int(code_help, 0, "CliApp.run returns exit code 0 for --help")
+    nox.test.assert_true(nox.strings.contains(app.console.get_captured(), "Usage: tool"), "CliApp.run --help writes usage to stdout")
+    nox.test.assert_eq_str(app.console.get_captured_err(), "", "CliApp.run --help writes nothing to stderr")
+
+    # 3. KeyDecoder.decode_bytes handles raw escape bytes and split UTF-8 byte streams
+    dec := KeyDecoder()
+    up_events := dec.decode_bytes(b"\x1b[A")
+    nox.test.assert_eq_int(len(up_events), 1, "decode_bytes parses CSI up arrow")
+    nox.test.assert_eq_str(up_events[0].key, "up", "decode_bytes maps CSI A to up")
+
+    split1 := dec.decode_bytes(b"\xc3")
+    nox.test.assert_eq_int(len(split1), 0, "decode_bytes buffers incomplete leading UTF-8 byte")
+    split2 := dec.decode_bytes(b"\xa9")
+    nox.test.assert_eq_int(len(split2), 1, "decode_bytes emits character once UTF-8 bytes complete")
+    nox.test.assert_eq_str(split2[0].key, "é", "decode_bytes reassembles split UTF-8 bytes")
+
+    # 4. Syntax highlights Nox bytes literal b"..."
+    opts_color := ConsoleOptions(True, True, 80, 24, True, True, True)
+    src_bytes := "raw = b\"\\x1b[0m\""
+    syn_plain := strip_ansi(Syntax(src_bytes, "nox", False).render(opts_color))
+    nox.test.assert_eq_str(syn_plain, src_bytes, "Syntax preserves bytes literal literally after strip_ansi")
+    syn_colored := Syntax(src_bytes, "nox", False).render(opts_color)
+    nox.test.assert_true(len(syn_colored) > len(src_bytes), "Syntax applies ANSI colors to bytes literal")
+
+    # 5. Nox 2.2.63+ assert_false & Nox 2.2.185+ executable_path
+    nox.test.assert_false(False, "assert_false passes on False")
+    exe_path := nox.os.executable_path()
+    nox.test.assert_true(len(exe_path) > 0, "executable_path returns non-empty binary path on native host")
+
+run_nox22_194_tests()
+print("nox22_194_test passed")

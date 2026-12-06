@@ -3,6 +3,8 @@
 import nox.strings
 import nox.bytes
 
+__all__: list[str] = ["EventKind", "EVENT_KEY", "EVENT_TICK", "EVENT_RESIZE", "KeyEvent", "TickEvent", "ResizeEvent", "Event", "make_key_event", "make_tick_event", "make_resize_event", "KeyDecoder"]
+
 enum EventKind:
     Key
     Tick
@@ -406,6 +408,19 @@ class KeyDecoder:
                 res.append(flushed[idx])
                 idx = idx + 1
         return res
+
+    def decode_bytes(self: KeyDecoder, raw: bytes) -> list[KeyEvent]:
+
+        n: int = len(raw)
+        if n == 0:
+            empty: list[KeyEvent] = []
+            return empty
+        ints: list[int] = []
+        i: int = 0
+        while i < n:
+            ints.append(raw[i])
+            i = i + 1
+        return self.decode(nox.bytes.str_from_list(ints))
 
     def flush(self: KeyDecoder) -> list[KeyEvent]:
 

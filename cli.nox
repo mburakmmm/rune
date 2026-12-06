@@ -496,12 +496,12 @@ class CliApp:
                     match arg_def.arg_type:
                         case ArgType.Int:
                             try:
-                                discard_i: int = int(nox.strings.trim(val_token))
+                                _ = int(nox.strings.trim(val_token))
                             except ValueError:
                                 return CliResult(current_cmd, ctx, 2, False, False, "Invalid integer for argument '" + arg_def.name + "': " + val_token)
                         case ArgType.Float:
                             try:
-                                discard_f: float = float(nox.strings.trim(val_token))
+                                _ = float(nox.strings.trim(val_token))
                             except ValueError:
                                 return CliResult(current_cmd, ctx, 2, False, False, "Invalid float for argument '" + arg_def.name + "': " + val_token)
                         case ArgType.Str:
@@ -593,8 +593,8 @@ class CliApp:
             return 0
 
         if not res.is_success():
-            self.console.print_styled("Error: " + res.error_message, Style("red", "", True))
-            self.console.print("Try '" + self.root.name + " --help' for help.")
+            self.console.print_err_styled("Error: " + res.error_message, Style("red", "", True))
+            self.console.print_err("Try '" + self.root.name + " --help' for help.")
             return res.exit_code
 
         return 0

@@ -1,8 +1,8 @@
 # NOX Runtime & Compiler Requirements for Rune (NOX_LIMITATIONS.md)
 
-> **Durum Güncellemesi (`noxc 2.2.38` / Rune `v2.1.0`):**
+> **Durum Güncellemesi (`noxc 2.2.194` / Rune `v2.2.0`):**
 > - Nox `v2.1.x` ile `nox.terminal` ve `nox.signal` standart kütüphaneye eklendi ve Rune `v1.5.0`/`v2.0.0` ile entegre edildi.
-> - Nox `v2.2.0`–`v2.2.38` ile **`nox.terminal.write_raw()` / `flush()` artık Windows ve yönlendirilmiş stdout/pipe hedeflerinde de çalışıyor** (`Pulse NOX-IO-001`) ve **`nox.signal` Windows konsol olaylarını (`SIGINT` Ctrl+C, `SIGTERM` Ctrl+Break/oturum kapatma, `SIGHUP`) ile SCM durdurmayı destekliyor** (`v2.2.2`/`v2.2.5`).
+> - Nox `v2.2.0`–`v2.2.194` ile **`nox.terminal.write_raw()` / `flush()` artık Windows ve yönlendirilmiş stdout/pipe hedeflerinde de çalışıyor** (`Pulse NOX-IO-001`), **`nox.signal` Windows konsol olaylarını (`SIGINT` Ctrl+C, `SIGTERM` Ctrl+Break/oturum kapatma, `SIGHUP`) destekliyor** ve **`nox.os.write_stdout()` / `nox.os.write_stderr()`** gerçek ham `stdout`/`stderr` akış ayrımını sağlıyor (`Console.write_err` / `print_err` ve `CliApp.run()` hata çıkışı ayrıldı).
 >
 > **Nox `v2.2.38`’de hâlâ devam eden platform sınırları:**
 > 1. **Windows / WASM Konsol Raw Mode, TTY & Echo:** `nox.terminal` Windows’ta `is_tty == False` döner; `enable_raw_mode()` ve `set_echo()` `TerminalError` fırlatır (`write_raw` ve `flush` çalışır). Rune `is_tty(0)` ve `try/except TerminalError` ile güvenli sade moda düşer.

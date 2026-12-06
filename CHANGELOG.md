@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-12-06
+
+### Added & Modernized (Nox `2.2.194` Stdlib Streams, Native `bytes` & Complete API Hygiene)
+- **Real `stdout` / `stderr` Stream Separation (`core.nox`, `cli.nox`)**:
+  - Added `err_buffer`, `write_err()`, `print_err()`, `print_err_styled()`, `get_captured_err()`, and `clear_captured_err()` on `Console` backed by `nox.os.write_stderr()` (with isolated `err_buffer` capture in tests and ANSI stripping when `supports_color == False`). `clear_captured()` clears both buffers.
+  - Updated `CliApp.run()` diagnostic errors to emit via `print_err_styled` / `print_err` instead of polluting `stdout`.
+- **Native `bytes` Key Decoding & Literal Highlighting (`events.nox`, `syntax.nox`)**:
+  - Added `KeyDecoder.decode_bytes(raw: bytes)` supporting raw VT escape bytes and fragmented multi-byte UTF-8 chunks.
+  - Updated `syntax.nox` to highlight Nox `b"..."` / `b'...'` byte string literals.
+- **Complete `__all__` API Hygiene & Cleanups (`arguments.nox`, `events.nox`, `layout.nox`, `render.nox`, `tui.nox`, `cli.nox`, `tui_runtime.nox`)**:
+  - Added compile-time `__all__` export declarations to constant-exporting and facade modules (taking advantage of Nox `2.2.63+`), encapsulating internal helpers such as `_utf8_seq_len`.
+  - Replaced legacy `discard_*` placeholders with the Nox `_ = expr` idiom.
+- **Tests, CI & Documentation**:
+  - Added `tests/unit/nox22_194_test.nox` (27 total test suites) and updated `.github/workflows/ci.yml` to `NOX_VERSION: v2.2.194`.
+  - Synced `NOX_LIMITATIONS.md`, `docs/capabilities.md`, `docs/api.md`, `ROADMAP.md`, `README.md`, `nox.json`, and `main.nox` to `2.2.0`.
+
+---
+
 ## [2.1.0] - 2026-11-19
 
 ### Added & Modernized (Nox `2.2.38` Language Surface, API Hygiene & Hot-Path Tuning)

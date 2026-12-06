@@ -1,5 +1,7 @@
 # arguments.nox — Positional argument declarations, typed ArgType enum, and choice constraints.
 
+__all__: list[str] = ["ArgType", "TYPE_STR", "TYPE_INT", "TYPE_FLOAT", "TYPE_BOOL", "arg_type_name", "Argument"]
+
 enum ArgType:
     Str
     Int

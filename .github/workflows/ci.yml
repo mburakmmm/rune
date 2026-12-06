@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NOX_VERSION: v2.2.38
+  NOX_VERSION: v2.2.194
 
 jobs:
   test:

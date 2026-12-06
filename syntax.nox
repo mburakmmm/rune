@@ -75,8 +75,8 @@ def highlight_line(line: str, theme: SyntaxTheme, language: str) -> str:
             parts.append(theme.comment.apply(comment_text))
             break
 
-        # 3. Prefixed raw/f-string literals (r"...", f"...", rf"...") and plain string literals
-        if (c == "r" or c == "f") and i + 1 < n and (line[i + 1] == "\"" or line[i + 1] == "'"):
+        # 3. Prefixed raw/f/bytes-string literals (r"...", f"...", b"...") and plain string literals
+        if (c == "r" or c == "f" or c == "b") and i + 1 < n and (line[i + 1] == "\"" or line[i + 1] == "'"):
             is_raw: bool = c == "r"
             q_pref: str = line[i + 1]
             start_pref: int = i

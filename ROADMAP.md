@@ -36,6 +36,7 @@
 | **Phase 11: Real Terminal & Stdlib Integration (Path A)** | `v1.5.0` | `nox.terminal`, `nox.signal`, monotonic timing, NFC Unicode, live TUI I/O, `prompt_password`, `nox.property` fuzzing | **Completed** | `terminal_runtime_test`, `property_fuzz_test` (24 suites) |
 | **Phase 12: Nox 2.1 Language & Perf Modernization (Path B)** | `v2.0.0` | `enum`/`match`, `@dataclass`, `@property`, `*args`, `with`/`__del__`, `yield`, `nox.regex`, slice/zero-alloc hot paths | **Completed** | `modern_v2_test`, full `2.0.0` suite (25 suites) |
 | **Phase 13: Nox 2.2.38 Language, `__all__` & Hot-Path Tuning** | `v2.1.0` | Scalar `match`, `__all__` visibility, multiline imports, `raise from`, `syntax.nox` 2.2 lexicon, ASCII `cell_width` fast-path, Windows/CI `2.2.38` alignment | **Completed** | `nox22_surface_test`, full `2.1.0` suite (26 suites) |
+| **Phase 14: Nox 2.2.194 `stderr` Separation, `bytes` & Full `__all__`** | `v2.2.0` | Real `stderr` routing (`Console` + `CliApp.run`), `KeyDecoder.decode_bytes`, `b"..."` lexing, `_ =` cleanup, complete `__all__` on constant/facade modules, CI `2.2.194` | **Completed** | `nox22_194_test`, full `2.2.0` suite (27 suites) |
 
 ---
 
@@ -502,6 +503,24 @@ All deliverables from the initial autonomous implementation task (`AGENTS.md §2
   - Added pure-ASCII fast-path to `cell_width()` in `core.nox`, slice optimization to `completion.sanitize_shell_str()`, and re-benchmarked on `2.2.38`.
 - [x] **Tests, Docs & Release `v2.1.0`**:
   - Added `tests/unit/nox22_surface_test.nox`, updated `nox.json` / `main.nox` / `CHANGELOG.md` / `README.md`, formatted via `noxc fmt`, checked with `--strict-spawn-shared`, and verified all 26 test suites.
+
+---
+
+### 🔥 v2.2.0 — Phase 14: Nox 2.2.194 Stdlib Streams, Native `bytes` & Complete API Hygiene (Completed)
+**Goal:** Integrate Nox `v2.2.39 -> v2.2.194` improvements (`nox.os.write_stderr`, built-in `bytes` decoding & highlighting, zero-allocation flat enums, full `__all__` hygiene across constant/facade modules, `_ =` discard idiom) while preserving 0 native C dependencies.
+
+- [x] **Real `stdout` / `stderr` Stream Separation (`core.nox`, `cli.nox`)**:
+  - Added `err_buffer`, `write_err`, `print_err`, `print_err_styled`, `get_captured_err`, and `clear_captured_err` on `Console` (using `nox.os.write_stderr` in live mode and isolated capture buffer in tests).
+  - Updated `CliApp.run()` error output to route via `print_err_styled` / `print_err` instead of mixing diagnostics into `stdout`.
+- [x] **Native `bytes` Integration & Syntax Highlighting (`events.nox`, `syntax.nox`)**:
+  - Added `KeyDecoder.decode_bytes(raw: bytes)` preserving raw escapes and fragmented UTF-8 byte sequences across reads.
+  - Updated `syntax.nox` to highlight Nox `b"..."` / `b'...'` byte string literals.
+- [x] **Complete `__all__` API Hygiene & Cleanups (`arguments.nox`, `events.nox`, `layout.nox`, `render.nox`, `tui.nox`, `cli.nox`, `tui_runtime.nox`)**:
+  - Added `__all__` declarations to constant-exporting and facade modules (now supported by Nox `2.2.63+`), encapsulating internal helpers such as `_utf8_seq_len`.
+  - Replaced legacy `discard_*` variables with Nox `_ = expr` idiom.
+- [x] **Verification, CI & Docs (`2.2.194`)**:
+  - Updated `.github/workflows/ci.yml` to `NOX_VERSION: v2.2.194` and synced `NOX_LIMITATIONS.md`, `docs/capabilities.md`, `docs/api.md`, `CHANGELOG.md`, `README.md`, `nox.json`, and `main.nox` to `2.2.0`.
+  - Added `tests/unit/nox22_194_test.nox` and verified all 27 test suites, 11 examples, `--strict-spawn-shared`, `noxc sbom`, and `2.2.194` benchmarks.
 
 ---
 

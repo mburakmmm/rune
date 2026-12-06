@@ -1,6 +1,6 @@
 # Terminal & Runtime Capabilities Audit for Rune
 
-This document audits the capabilities of the Nox runtime (`noxc 2.2.38`, `noxrt.o`, and `stdlib/nox/*`), categorizing primitives as **Verified**, **Platform-Bounded**, or **Experimental/Deferred**.
+This document audits the capabilities of the Nox runtime (`noxc 2.2.194`, `noxrt.o`, and `stdlib/nox/*`), categorizing primitives as **Verified**, **Platform-Bounded**, or **Experimental/Deferred**.
 
 ---
 
@@ -10,6 +10,8 @@ This document audits the capabilities of the Nox runtime (`noxc 2.2.38`, `noxrt.
 | :--- | :--- | :--- | :--- |
 | **Command Line Arguments** | **Verified** | `nox.os.arg_count()`, `nox.os.arg(i)` | Index 0 is program name. `noxc run file.nox args...` works directly without `--`. |
 | **Environment Variables** | **Verified** | `nox.os.getenv(name)`, `nox.os.environ()`, `nox.os.env_names()` | `getenv` raises `OsError` if unset (`get_env_safe` wraps safely); `environ()` enumerates process env vars cleanly (`2.1.195+`). |
+| **Executable Path & Stdout/Stderr** | **Verified** | `nox.os.write_stdout(s)`, `nox.os.write_stderr(s)`, `nox.os.executable_path()` | Unbuffered binary-safe stdout/stderr stream separation (`Console.write` / `Console.write_err`) + self executable discovery (`2.2.185+`). |
+| **Subprocess Execution** | **Verified** | `nox.process.Command` (`.env()`, `.status()`, `.run()`) | Inherits parent environment with per-child `.env()` overrides (`2.2.188+`) and direct inherited-stdio exit codes via `.status()` (`2.2.189+`). |
 | **Process Termination** | **Verified** | `nox.os.exit(code)` | Bypasses pending `finally`/`defer` cleanup; restricted to top-level CLI runner. |
 | **Monotonic Clock** | **Verified** | `nox.time.monotonic_ns()`, `Instant`, `instant_now()`, `.elapsed_ms()` | Nanosecond/ms OS monotonic clock. Used across `Task`, `ProgressBar`, and `AppRunner`. |
 | **Wall Clock** | **Verified** | `nox.time.now()`, `nox.time.now_ms()`, `nox.time.now_ns()` | System wall clock (`DateTime`). |
@@ -25,8 +27,8 @@ This document audits the capabilities of the Nox runtime (`noxc 2.2.38`, `noxrt.
 | **Unicode NFC & Turkish Case** | **Verified** | `nox.unicode.normalize(s, "NFC")`, `upper_tr`, `lower_tr` | Accelerated NFC in `2.2.x` + ASCII fast-path in Rune `cell_width` so decomposed diacritics normalize accurately without hurting ASCII table latency. |
 | **Unicode Display Width (`wcwidth`)** | **Verified / Evolving** | Pure Nox cell-width tables + `nox.unicode.normalize("NFC")` | Covers ASCII, combining marks, CJK wide, and common emoji ranges; grapheme-cluster ZWJ sequences remain bounded. |
 | **Regex & Property Fuzzing** | **Verified** | `nox.regex` (pure Zig VM), `nox.property` (`Rng`, `check`, `replay`) | Rune uses pure-Zig `nox.regex` (zero C deps, `--deny-capability dynamic_code` & freestanding safe) rather than `nox.pcre2` (`lib/noxclibs.a`). |
-| **Language Surface & API Hygiene** | **Verified** | Scalar `match` (`2.2.37+`), `__all__` (`2.2.5+`), multiline `from import (...)`, `for/while/try...else`, `raise from`, `:=`, `**kwargs` | Verified on `noxc 2.2.38` alongside `--strict-spawn-shared` and `noxc sbom`. |
-| **Test Framework** | **Verified** | `nox.test`, `nox.property`, `noxc test` | Executed via `noxc test` across all unit, integration, snapshot, and fuzz suites. |
+| **Language Surface & API Hygiene** | **Verified** | Scalar `match` (`2.2.37+`), zero-alloc flat enums (`2.2.61+`), native `bytes` (`2.2.77+`), full `__all__` (`2.2.63+`), multiline `from import (...)`, `for/while/try...else`, `raise from`, `:=`, `**kwargs`, `_ = expr` | Verified on `noxc 2.2.194` alongside `--strict-spawn-shared` and `noxc sbom`. Zero-allocation flat enums (`ArgType`, `EventKind`, `Direction`) + full `__all__` coverage across constant/facade modules. |
+| **Test Framework** | **Verified** | `nox.test` (`assert_false`), `nox.property`, `noxc test` | Executed via `noxc test` across all 27 unit, integration, snapshot, and fuzz suites (`assert_false` added in `2.2.63+`). |
 
 ---
 

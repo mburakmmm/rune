@@ -621,6 +621,7 @@ def detect_console_options() -> ConsoleOptions:
 class Console:
     options: ConsoleOptions
     buffer: str
+    err_buffer: str
 
     def __init__(self: Console, options: ConsoleOptions | None = None) -> None:
         if options is not None:
@@ -628,6 +629,7 @@ class Console:
         else:
             self.options = detect_console_options()
         self.buffer = ""
+        self.err_buffer = ""
 
     def print(self: Console, text: str = "") -> None:
 
@@ -662,13 +664,42 @@ class Console:
             nox.terminal.write_raw(text)
             nox.terminal.flush()
 
+    def write_err(self: Console, text: str) -> None:
+
+        if not self.options.supports_color:
+            text = strip_ansi(text)
+        if self.options.capture:
+            self.err_buffer = self.err_buffer + text
+        else:
+            nox.os.write_stderr(text)
+
+    def print_err(self: Console, text: str = "") -> None:
+
+        self.write_err(text + "\n")
+
+    def print_err_styled(self: Console, text: str, style: Style) -> None:
+
+        if self.options.supports_color:
+            self.print_err(style.apply(text))
+        else:
+            self.print_err(text)
+
     def get_captured(self: Console) -> str:
 
         return self.buffer
 
+    def get_captured_err(self: Console) -> str:
+
+        return self.err_buffer
+
+    def clear_captured_err(self: Console) -> None:
+
+        self.err_buffer = ""
+
     def clear_captured(self: Console) -> None:
 
         self.buffer = ""
+        self.err_buffer = ""
 
     def set_color(self: Console, enabled: bool) -> None:
 
