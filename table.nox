@@ -61,9 +61,8 @@ class Table:
             row_cells.append(c)
         self.rows.append(Row(row_cells))
 
-    def _align_cell(self: Table, text: str, width: int, align: str) -> str:
+    def _align_cell_w(self: Table, text: str, cw: int, width: int, align: str) -> str:
 
-        cw: int = cell_width(text)
         if cw >= width:
             return text
         diff: int = width - cw
@@ -76,6 +75,10 @@ class Table:
                 return nox.strings.repeat(" ", left_p) + text + nox.strings.repeat(" ", right_p)
             case _:
                 return text + nox.strings.repeat(" ", diff)
+
+    def _align_cell(self: Table, text: str, width: int, align: str) -> str:
+
+        return self._align_cell_w(text, cell_width(text), width, align)
 
     def _get_cell_lines(self: Table, cell_str: str, col_def: Column) -> list[str]:
 
@@ -100,31 +103,57 @@ class Table:
         if pad > 20:
             pad = 20
 
-        # Calculate width of each column
+        # Pass 1: split cells once and compute column widths + header widths + row heights
+        row_count: int = len(self.rows)
         col_widths: list[int] = []
-        c: int = 0
-        while c < col_count:
-            col_def: Column = self.columns[c]
-            w: int = cell_width(col_def.title)
-            r: int = 0
-            while r < len(self.rows):
-                row: Row = self.rows[r]
+        hdr_widths: list[int] = []
+        c0: int = 0
+        while c0 < col_count:
+            hw: int = cell_width(self.columns[c0].title)
+            hdr_widths.append(hw)
+            col_widths.append(hw)
+            c0 = c0 + 1
+
+        cached_rows: list[list[list[str]]] = []
+        cached_widths: list[list[list[int]]] = []
+        cached_heights: list[int] = []
+
+        r: int = 0
+        while r < row_count:
+            row: Row = self.rows[r]
+            row_cells_lines: list[list[str]] = []
+            row_cells_widths: list[list[int]] = []
+            row_h: int = 1
+            c: int = 0
+            while c < col_count:
+                col_def: Column = self.columns[c]
+                raw_val: str = ""
                 if c < len(row.cells):
-                    raw_val: str = row.cells[c]
-                    sub_lines: list[str] = self._get_cell_lines(raw_val, col_def)
-                    sl_idx: int = 0
-                    while sl_idx < len(sub_lines):
-                        cw: int = cell_width(sub_lines[sl_idx])
-                        if cw > w:
-                            w = cw
-                        sl_idx = sl_idx + 1
-                r = r + 1
+                    raw_val = row.cells[c]
+                sub_lines: list[str] = self._get_cell_lines(raw_val, col_def)
+                if len(sub_lines) > row_h:
+                    row_h = len(sub_lines)
+                sub_widths: list[int] = []
+                sl_idx: int = 0
+                while sl_idx < len(sub_lines):
+                    cw: int = cell_width(sub_lines[sl_idx])
+                    sub_widths.append(cw)
+                    if cw > col_widths[c]:
+                        col_widths[c] = cw
+                    sl_idx = sl_idx + 1
+                row_cells_lines.append(sub_lines)
+                row_cells_widths.append(sub_widths)
+                c = c + 1
+            cached_rows.append(row_cells_lines)
+            cached_widths.append(row_cells_widths)
+            cached_heights.append(row_h)
+            r = r + 1
 
-            if col_def.max_width > 0 and w > col_def.max_width:
-                w = col_def.max_width
-
-            col_widths.append(w)
-            c = c + 1
+        c1: int = 0
+        while c1 < col_count:
+            if self.columns[c1].max_width > 0 and col_widths[c1] > self.columns[c1].max_width:
+                col_widths[c1] = self.columns[c1].max_width
+            c1 = c1 + 1
 
         use_ascii: bool = not options.supports_unicode or self.border_style == "ascii"
 
@@ -183,7 +212,7 @@ class Table:
         ci2: int = 0
         while ci2 < col_count:
             col: Column = self.columns[ci2]
-            aligned_hdr: str = self._align_cell(col.title, col_widths[ci2], col.align)
+            aligned_hdr: str = self._align_cell_w(col.title, hdr_widths[ci2], col_widths[ci2], col.align)
             if options.supports_color and not self.header_style.is_plain():
                 aligned_hdr = self.header_style.apply(aligned_hdr)
             hdr_cells.append(pad_str + aligned_hdr + pad_str)
@@ -202,26 +231,12 @@ class Table:
             else:
                 lines.append(ml + nox.strings.join(sep_parts, mm) + mr)
 
-        # 4. Data rows with multiline support
+        # 4. Data rows with precomputed multiline splits and widths
         ri: int = 0
-        while ri < len(self.rows):
-            cur_row: Row = self.rows[ri]
-
-            # Collect line splits for each cell in this row
-            cells_lines: list[list[str]] = []
-            row_height: int = 1
-
-            ci4: int = 0
-            while ci4 < col_count:
-                val: str = ""
-                if ci4 < len(cur_row.cells):
-                    val = cur_row.cells[ci4]
-                col_def2: Column = self.columns[ci4]
-                split_lines: list[str] = self._get_cell_lines(val, col_def2)
-                if len(split_lines) > row_height:
-                    row_height = len(split_lines)
-                cells_lines.append(split_lines)
-                ci4 = ci4 + 1
+        while ri < row_count:
+            cells_lines: list[list[str]] = cached_rows[ri]
+            cells_widths: list[list[int]] = cached_widths[ri]
+            row_height: int = cached_heights[ri]
 
             # Render each sub-line of the row
             sub_i: int = 0
@@ -230,12 +245,14 @@ class Table:
                 ci5: int = 0
                 while ci5 < col_count:
                     sub_line_text: str = ""
+                    sub_line_cw: int = 0
                     col_split: list[str] = cells_lines[ci5]
                     if sub_i < len(col_split):
                         sub_line_text = col_split[sub_i]
+                        sub_line_cw = cells_widths[ci5][sub_i]
 
                     col_def3: Column = self.columns[ci5]
-                    aligned_val: str = self._align_cell(sub_line_text, col_widths[ci5], col_def3.align)
+                    aligned_val: str = self._align_cell_w(sub_line_text, sub_line_cw, col_widths[ci5], col_def3.align)
                     if options.supports_color and not col_def3.style.is_plain():
                         aligned_val = col_def3.style.apply(aligned_val)
                     row_cells.append(pad_str + aligned_val + pad_str)

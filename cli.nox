@@ -100,6 +100,8 @@ class Command:
     description: str
     arguments: list[Argument]
     options: list[Option]
+    long_index: dict[str, Option]
+    short_index: dict[str, Option]
     subcommands: list[Command]
     aliases: list[str]
 
@@ -108,6 +110,8 @@ class Command:
         self.description = description
         self.arguments = []
         self.options = []
+        self.long_index = {}
+        self.short_index = {}
         self.subcommands = []
         self.aliases = []
 
@@ -134,6 +138,9 @@ class Command:
 
         opt: Option = Option(name, short_name, opt_type, is_flag, required, default_val, help, choices, env_var, multiple, is_secret)
         self.options.append(opt)
+        self.long_index[name] = opt
+        if len(short_name) > 0:
+            self.short_index[short_name] = opt
         return opt
 
     def add_subcommand(self: Command, sub: Command) -> None:
@@ -152,20 +159,14 @@ class Command:
 
     def find_option_by_long(self: Command, name: str) -> Option | None:
 
-        i: int = 0
-        while i < len(self.options):
-            if self.options[i].name == name:
-                return self.options[i]
-            i = i + 1
+        if name in self.long_index:
+            return self.long_index[name]
         return None
 
     def find_option_by_short(self: Command, short_name: str) -> Option | None:
 
-        i: int = 0
-        while i < len(self.options):
-            if self.options[i].short_name == short_name:
-                return self.options[i]
-            i = i + 1
+        if len(short_name) > 0 and short_name in self.short_index:
+            return self.short_index[short_name]
         return None
 
     def format_help(self: Command, console: Console) -> str:

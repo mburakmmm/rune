@@ -291,7 +291,7 @@ class Live:
         if not self.console.options.supports_color:
             text = core.strip_ansi(text)
         if self.console.options.capture:
-            self.console.buffer = self.console.buffer + text + "\n"
+            self.console.print(text)
         elif self.console.options.supports_ansi and self.console.options.is_tty:
             nox.terminal.write_raw("\r" + esc_code() + "[2K" + text)
             nox.terminal.flush()

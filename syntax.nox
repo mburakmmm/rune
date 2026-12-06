@@ -12,6 +12,27 @@ NOX_BUILTINS: list[str] = ["int", "str", "float", "bool", "list", "dict", "tuple
 
 TWO_CHAR_OPS: list[str] = ["->", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/="]
 
+def _is_keyword(word: str) -> bool:
+    match word:
+        case "def" | "class" | "enum" | "import" | "from" | "return" | "if" | "else" | "elif" | "for" | "in" | "while" | "break" | "continue" | "pass" | "raise" | "try" | "except" | "finally" | "is" | "not" | "and" | "or" | "True" | "False" | "None" | "self" | "global" | "nonlocal" | "let" | "fn" | "const" | "var" | "yield" | "async" | "await" | "as" | "with" | "lambda" | "match" | "case":
+            return True
+        case _:
+            return False
+
+def _is_builtin(word: str) -> bool:
+    match word:
+        case "int" | "str" | "float" | "bool" | "list" | "dict" | "tuple" | "void" | "Any" | "bytes" | "print" | "len" | "range" | "type" | "pow" | "hex" | "oct" | "bin" | "sum" | "enumerate" | "zip" | "min" | "max" | "abs" | "round" | "sorted" | "repr":
+            return True
+        case _:
+            return False
+
+def _is_two_char_op(op2: str) -> bool:
+    match op2:
+        case "->" | "==" | "!=" | "<=" | ">=" | "+=" | "-=" | "*=" | "/=":
+            return True
+        case _:
+            return False
+
 def is_alpha(c: str) -> bool:
     if len(c) != 1:
         return False
@@ -144,10 +165,10 @@ def highlight_line(line: str, theme: SyntaxTheme, language: str) -> str:
                 else:
                     break
             word: str = line[start_id:i]
-            if word in NOX_KEYWORDS:
+            if _is_keyword(word):
                 parts.append(theme.keyword.apply(word))
             else:
-                if word in NOX_BUILTINS:
+                if _is_builtin(word):
                     parts.append(theme.builtin.apply(word))
                 else:
                     parts.append(word)
@@ -156,7 +177,7 @@ def highlight_line(line: str, theme: SyntaxTheme, language: str) -> str:
         # 6. Two-character operators
         if i + 1 < n:
             op2: str = line[i:i + 2]
-            if op2 in TWO_CHAR_OPS:
+            if _is_two_char_op(op2):
                 parts.append(theme.operator.apply(op2))
                 i = i + 2
                 continue
@@ -196,7 +217,7 @@ class Syntax:
         if not options.supports_unicode:
             sep = "|"
 
-        res: str = ""
+        out_lines: list[str] = []
         idx: int = 0
         while idx < total_lines:
             line: str = lines[idx]
@@ -214,15 +235,13 @@ class Syntax:
                 gutter: str = gutter_raw
                 if options.supports_color:
                     gutter = self.theme.gutter.apply(gutter_raw)
-                res = res + gutter + formatted_line
+                out_lines.append(gutter + formatted_line)
             else:
-                res = res + formatted_line
+                out_lines.append(formatted_line)
 
             idx = idx + 1
-            if idx < total_lines:
-                res = res + "\n"
 
-        return res
+        return nox.strings.join(out_lines, "\n")
 
 def highlight_code(code: str, language: str = "nox", line_numbers: bool = False, options: ConsoleOptions | None = None) -> str:
     opts: ConsoleOptions = ConsoleOptions()

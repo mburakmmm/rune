@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.1] - 2026-12-06
+
+### Performance (Framework Algorithmic & Allocation Optimizations)
+- **Markdown Render (`markdown.nox`)**: Guarded per-line ordered-list regex (`nox.regex.match`) behind leading-digit check (`is_digit_char(trimmed[0])`) and hoisted inline markdown `Style` constants to module scope.
+- **CLI Option Dispatch (`cli.nox`)**: Added `O(1)` `long_index` and `short_index` dictionaries on `Command`, eliminating `O(N*M)` linear scans in `find_option_by_long()` and `find_option_by_short()`.
+- **TUI Diff Painter & Buffer Swaps (`tui.nox`)**: Switched `TerminalDriver.render_diff()`, `TerminalDriver.write_raw()`, and `ScreenBuffer.to_text()` to `list[str]` + `join`, added in-place dirty-cell synchronization in `TerminalDriver.flush()` to avoid per-frame full-buffer cloning, and shared `_PLAIN_STYLE` in `Cell`.
+- **Syntax Highlighting (`syntax.nox`)**: Converted `Syntax.render()` from quadratic string concatenation to `list[str]` + `join` and replaced linear `NOX_KEYWORDS` / `NOX_BUILTINS` / `TWO_CHAR_OPS` list membership checks with scalar `match` jump-table helpers.
+- **Core, Progress & Table Hot Paths (`core.nox`, `progress.nox`, `table.nox`)**:
+  - Cached `Style.to_ansi()` lazily and replaced `esc_code()`/`reset_code()` dynamic allocations with `_ESC_STR`/`_RESET_STR` constants.
+  - Made `wrap_text()` `O(W)` via incremental `cur_w` width tracking and slice-based word splitting.
+  - Switched `Console` capture buffers and `Live.update()` to `list[str]` lazy-join buffering.
+  - Eliminated double `_get_cell_lines()` + `cell_width()` passes in `Table.render()` via single-pass split/width caching.
+
+---
+
 ## [2.2.0] - 2026-12-06
 
 ### Added & Modernized (Nox `2.2.194` Stdlib Streams, Native `bytes` & Complete API Hygiene)

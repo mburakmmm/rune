@@ -14,6 +14,8 @@ from tui_runtime import Frame, TuiApp, AppRunner, TerminalSession
 
 __all__: list[str] = ["Cell", "ScreenBuffer", "TerminalDriver", "MockTerminalDriver", "TerminalSession", "Size", "Padding", "Rect", "Constraint", "ConstraintKind", "Direction", "Layout", "length_constraint", "percentage_constraint", "ratio_constraint", "min_constraint", "max_constraint", "DIRECTION_VERTICAL", "DIRECTION_HORIZONTAL", "Block", "Paragraph", "Gauge", "Tabs", "ListItem", "ListWidget", "TableWidget", "HelpBar", "Frame", "TuiApp", "AppRunner", "EventKind", "Event", "KeyEvent", "TickEvent", "ResizeEvent", "EVENT_KEY", "EVENT_TICK", "EVENT_RESIZE", "KeyDecoder", "make_key_event", "make_tick_event", "make_resize_event"]
 
+_PLAIN_STYLE: Style = Style()
+
 class Cell:
     char: str
     style: Style
@@ -22,7 +24,7 @@ class Cell:
     def __init__(self: Cell, char: str = " ", style: Style | None = None, width: int = 1) -> None:
         self.char = char
         if style == None:
-            self.style = Style()
+            self.style = _PLAIN_STYLE
         else:
             self.style = style
         self.width = width
@@ -30,7 +32,7 @@ class Cell:
     def reset(self: Cell) -> None:
 
         self.char = " "
-        self.style = Style()
+        self.style = _PLAIN_STYLE
         self.width = 1
 
     def is_same(self: Cell, other: Cell) -> bool:
@@ -365,14 +367,15 @@ class ScreenBuffer:
         lines: list[str] = []
         y: int = 0
         while y < self.height:
-            line: str = ""
+            row_chars: list[str] = []
+            row_off: int = y * self.width
             x: int = 0
             while x < self.width:
-                c: Cell = self.get(x, y)
+                c: Cell = self.cells[row_off + x]
                 if c.width > 0:
-                    line = line + c.char
+                    row_chars.append(c.char)
                 x = x + 1
-            lines.append(line)
+            lines.append(nox.strings.join(row_chars, ""))
             y = y + 1
         return nox.strings.join(lines, "\n")
 
@@ -390,6 +393,7 @@ class TerminalDriver:
     is_cursor_hidden: bool
     capture_mode: bool
     captured_output: str
+    _captured_parts: list[str]
     current_buffer: ScreenBuffer
     previous_buffer: ScreenBuffer
 
@@ -400,6 +404,7 @@ class TerminalDriver:
             self.options = options
         self.capture_mode = capture_mode
         self.captured_output = ""
+        self._captured_parts = []
         self.is_alt_screen = False
         self.is_cursor_hidden = False
         if width <= 0:
@@ -418,7 +423,7 @@ class TerminalDriver:
         if nox.strings.byte_len(s) == 0:
             return
         if self.capture_mode:
-            self.captured_output = self.captured_output + s
+            self._captured_parts.append(s)
         else:
             nox.terminal.write_raw(s)
             nox.terminal.flush()
@@ -487,7 +492,7 @@ class TerminalDriver:
 
     def render_diff(self: TerminalDriver, cur: ScreenBuffer, prev: ScreenBuffer) -> str:
 
-        res: str = ""
+        parts: list[str] = []
         active_fg: str = ""
         active_bg: str = ""
         active_bold: bool = False
@@ -496,22 +501,30 @@ class TerminalDriver:
         active_underline: bool = False
         active_reverse: bool = False
         style_active: bool = False
+        esc: str = esc_code()
+        rst: str = reset_code()
+        use_ansi: bool = self.options.supports_ansi
+        use_color: bool = self.options.supports_color
+        w: int = cur.width
+        h: int = cur.height
+        same_dims: bool = prev.width == w and prev.height == h
 
         y: int = 0
-        while y < cur.height:
+        while y < h:
+            row_off: int = y * w
             x: int = 0
             last_written_x: int = -2
-            while x < cur.width:
-                c_cur: Cell = cur.get(x, y)
-                c_prev: Cell = prev.get(x, y)
+            while x < w:
+                c_cur: Cell = cur.cells[row_off + x]
+                c_prev: Cell = prev.cells[row_off + x] if same_dims else prev.get(x, y)
                 if not c_cur.is_same(c_prev):
                     # Position cursor if not consecutive
                     if x != last_written_x + 1:
-                        if self.options.supports_ansi:
-                            res = res + esc_code() + "[" + str(y + 1) + ";" + str(x + 1) + "H"
+                        if use_ansi:
+                            parts.append(esc + "[" + str(y + 1) + ";" + str(x + 1) + "H")
 
                     # Apply styling if changed
-                    if self.options.supports_color:
+                    if use_color:
                         st: Style = c_cur.style
                         st_changed: bool = False
                         if st.fg != active_fg or st.bg != active_bg or st.bold != active_bold:
@@ -520,11 +533,11 @@ class TerminalDriver:
                             st_changed = True
                         if st_changed:
                             if style_active:
-                                res = res + reset_code()
+                                parts.append(rst)
                                 style_active = False
                             ansi_code: str = st.to_ansi()
                             if len(ansi_code) > 0:
-                                res = res + ansi_code
+                                parts.append(ansi_code)
                                 style_active = True
                             active_fg = st.fg
                             active_bg = st.bg
@@ -536,24 +549,38 @@ class TerminalDriver:
 
                     # Output character
                     if c_cur.width > 0:
-                        res = res + c_cur.char
+                        parts.append(c_cur.char)
                         last_written_x = x + c_cur.width - 1
                     else:
                         last_written_x = x
                 x = x + 1
             y = y + 1
 
-        if style_active and self.options.supports_color:
-            res = res + reset_code()
+        if style_active and use_color:
+            parts.append(rst)
 
-        return res
+        if len(parts) == 0:
+            return ""
+        return nox.strings.join(parts, "")
 
     def flush(self: TerminalDriver) -> str:
 
         diff: str = self.render_diff(self.current_buffer, self.previous_buffer)
         if len(diff) > 0:
             self.write_raw(diff)
-        self.previous_buffer = self.current_buffer.clone()
+        if self.previous_buffer.width == self.current_buffer.width and self.previous_buffer.height == self.current_buffer.height:
+            total: int = len(self.current_buffer.cells)
+            idx: int = 0
+            while idx < total:
+                c_cur: Cell = self.current_buffer.cells[idx]
+                c_prev: Cell = self.previous_buffer.cells[idx]
+                if not c_cur.is_same(c_prev):
+                    c_prev.char = c_cur.char
+                    c_prev.style = c_cur.style
+                    c_prev.width = c_cur.width
+                idx = idx + 1
+        else:
+            self.previous_buffer = self.current_buffer.clone()
         return diff
 
     def draw_string(self: TerminalDriver, x: int, y: int, text: str, style: Style | None = None, max_width: int = -1) -> int:
@@ -573,11 +600,15 @@ class TerminalDriver:
 
     def get_captured(self: TerminalDriver) -> str:
 
+        if len(self._captured_parts) > 0:
+            self.captured_output = self.captured_output + nox.strings.join(self._captured_parts, "")
+            self._captured_parts = []
         return self.captured_output
 
     def clear_captured(self: TerminalDriver) -> None:
 
         self.captured_output = ""
+        self._captured_parts = []
 
 class MockTerminalDriver(TerminalDriver):
     def __init__(self: MockTerminalDriver, width: int = 80, height: int = 24, supports_ansi: bool = True, supports_color: bool = True) -> None:
@@ -585,6 +616,7 @@ class MockTerminalDriver(TerminalDriver):
         self.options = opts
         self.capture_mode = True
         self.captured_output = ""
+        self._captured_parts = []
         self.is_alt_screen = False
         self.is_cursor_hidden = False
         self.current_buffer = ScreenBuffer(width, height)

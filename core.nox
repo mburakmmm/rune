@@ -8,12 +8,15 @@ import nox.unicode
 
 __all__: list[str] = ["esc_code", "reset_code", "clamp_byte", "color_256", "bg_256", "color_rgb", "bg_rgb", "hex_to_rgb", "hex_to_bg_rgb", "resolve_color_code", "resolve_bg_code", "Style", "strip_ansi", "sanitize_ansi", "char_width", "normalize_text", "upper_tr", "lower_tr", "cell_width", "truncate", "wrap_text", "get_env_safe", "ConsoleOptions", "detect_console_options", "Console"]
 
+_ESC_STR: str = "\x1b"
+_RESET_STR: str = "\x1b[0m"
+
 # ASCII Escape Byte
 def esc_code() -> str:
-    return nox.strings.char_from_byte(27)
+    return _ESC_STR
 
 def reset_code() -> str:
-    return esc_code() + "[0m"
+    return _RESET_STR
 
 # Standard Color Constants
 COLOR_DEFAULT: str = "39"
@@ -189,6 +192,16 @@ def resolve_bg_code(name: str) -> str:
             return ""
 
 class Style:
+    fg: str
+    bg: str
+    bold: bool
+    dim: bool
+    italic: bool
+    underline: bool
+    reverse: bool
+    _ansi_cache: str
+    _ansi_ready: bool
+
     def __init__(self: Style, fg: str = "", bg: str = "", bold: bool = False, dim: bool = False, italic: bool = False, underline: bool = False, reverse: bool = False) -> None:
         self.fg = fg
         self.bg = bg
@@ -197,6 +210,8 @@ class Style:
         self.italic = italic
         self.underline = underline
         self.reverse = reverse
+        self._ansi_cache = ""
+        self._ansi_ready = False
 
     def is_plain(self: Style) -> bool:
 
@@ -210,7 +225,10 @@ class Style:
 
     def to_ansi(self: Style) -> str:
 
+        if self._ansi_ready:
+            return self._ansi_cache
         if self.is_plain():
+            self._ansi_ready = True
             return ""
         codes: list[str] = []
         if self.bold:
@@ -239,8 +257,12 @@ class Style:
                 codes.append(self.bg)
 
         if len(codes) == 0:
+            self._ansi_ready = True
             return ""
-        return esc_code() + "[" + nox.strings.join(codes, ";") + "m"
+        ansi: str = _ESC_STR + "[" + nox.strings.join(codes, ";") + "m"
+        self._ansi_cache = ansi
+        self._ansi_ready = True
+        return ansi
 
     def apply(self: Style, text: str) -> str:
 
@@ -462,53 +484,57 @@ def wrap_text(s: str, max_width: int) -> list[str]:
 
         words: list[str] = nox.strings.split(para, " ")
         cur_line: str = ""
+        cur_w: int = 0
         w_idx: int = 0
         while w_idx < len(words):
             word: str = words[w_idx]
             w_len: int = cell_width(word)
 
-            if len(cur_line) == 0:
+            if cur_w == 0 and len(cur_line) == 0:
                 if w_len > max_width:
-                    chunk_str: str = ""
+                    chunk_start: int = 0
                     chunk_w: int = 0
                     ch_idx: int = 0
-                    while ch_idx < len(word):
-                        c: str = word[ch_idx]
-                        cw: int = char_width(c)
-                        if chunk_w + cw > max_width and len(chunk_str) > 0:
-                            lines.append(chunk_str)
-                            chunk_str = c
+                    wn: int = len(word)
+                    while ch_idx < wn:
+                        cw: int = char_width(word[ch_idx])
+                        if chunk_w + cw > max_width and ch_idx > chunk_start:
+                            lines.append(word[chunk_start:ch_idx])
+                            chunk_start = ch_idx
                             chunk_w = cw
                         else:
-                            chunk_str = chunk_str + c
                             chunk_w = chunk_w + cw
                         ch_idx = ch_idx + 1
-                    cur_line = chunk_str
+                    cur_line = word[chunk_start:wn]
+                    cur_w = chunk_w
                 else:
                     cur_line = word
+                    cur_w = w_len
             else:
-                if cell_width(cur_line) + 1 + w_len <= max_width:
+                if cur_w + 1 + w_len <= max_width:
                     cur_line = cur_line + " " + word
+                    cur_w = cur_w + 1 + w_len
                 else:
                     lines.append(cur_line)
                     if w_len > max_width:
-                        chunk_str2: str = ""
+                        chunk_start2: int = 0
                         chunk_w2: int = 0
                         ch_idx2: int = 0
-                        while ch_idx2 < len(word):
-                            c2: str = word[ch_idx2]
-                            cw2: int = char_width(c2)
-                            if chunk_w2 + cw2 > max_width and len(chunk_str2) > 0:
-                                lines.append(chunk_str2)
-                                chunk_str2 = c2
+                        wn2: int = len(word)
+                        while ch_idx2 < wn2:
+                            cw2: int = char_width(word[ch_idx2])
+                            if chunk_w2 + cw2 > max_width and ch_idx2 > chunk_start2:
+                                lines.append(word[chunk_start2:ch_idx2])
+                                chunk_start2 = ch_idx2
                                 chunk_w2 = cw2
                             else:
-                                chunk_str2 = chunk_str2 + c2
                                 chunk_w2 = chunk_w2 + cw2
                             ch_idx2 = ch_idx2 + 1
-                        cur_line = chunk_str2
+                        cur_line = word[chunk_start2:wn2]
+                        cur_w = chunk_w2
                     else:
                         cur_line = word
+                        cur_w = w_len
             w_idx = w_idx + 1
 
         if len(cur_line) > 0:
@@ -622,6 +648,8 @@ class Console:
     options: ConsoleOptions
     buffer: str
     err_buffer: str
+    _out_parts: list[str]
+    _err_parts: list[str]
 
     def __init__(self: Console, options: ConsoleOptions | None = None) -> None:
         if options is not None:
@@ -630,13 +658,16 @@ class Console:
             self.options = detect_console_options()
         self.buffer = ""
         self.err_buffer = ""
+        self._out_parts = []
+        self._err_parts = []
 
     def print(self: Console, text: str = "") -> None:
 
         if not self.options.supports_color:
             text = strip_ansi(text)
         if self.options.capture:
-            self.buffer = self.buffer + text + "\n"
+            self._out_parts.append(text)
+            self._out_parts.append("\n")
         else:
             print(text)
 
@@ -659,7 +690,7 @@ class Console:
         if not self.options.supports_color:
             text = strip_ansi(text)
         if self.options.capture:
-            self.buffer = self.buffer + text
+            self._out_parts.append(text)
         else:
             nox.terminal.write_raw(text)
             nox.terminal.flush()
@@ -669,7 +700,7 @@ class Console:
         if not self.options.supports_color:
             text = strip_ansi(text)
         if self.options.capture:
-            self.err_buffer = self.err_buffer + text
+            self._err_parts.append(text)
         else:
             nox.os.write_stderr(text)
 
@@ -686,20 +717,29 @@ class Console:
 
     def get_captured(self: Console) -> str:
 
+        if len(self._out_parts) > 0:
+            self.buffer = self.buffer + nox.strings.join(self._out_parts, "")
+            self._out_parts = []
         return self.buffer
 
     def get_captured_err(self: Console) -> str:
 
+        if len(self._err_parts) > 0:
+            self.err_buffer = self.err_buffer + nox.strings.join(self._err_parts, "")
+            self._err_parts = []
         return self.err_buffer
 
     def clear_captured_err(self: Console) -> None:
 
         self.err_buffer = ""
+        self._err_parts = []
 
     def clear_captured(self: Console) -> None:
 
         self.buffer = ""
         self.err_buffer = ""
+        self._out_parts = []
+        self._err_parts = []
 
     def set_color(self: Console, enabled: bool) -> None:
 
